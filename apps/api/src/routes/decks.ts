@@ -138,7 +138,7 @@ router.get('/study-queue', async (req, res, next) => {
       },
     });
 
-    const dueFlashcardIds = dueCards.map((card) => card.flashcardId);
+    const dueFlashcardIds = dueCards.map((card: (typeof dueCards)[number]) => card.flashcardId);
     const newCards = await prisma.flashcard.findMany({
       where: {
         deck: { userId: user.id },
@@ -159,12 +159,12 @@ router.get('/study-queue', async (req, res, next) => {
 
     res.json({
       data: [
-        ...dueCards.map(({ flashcard, ...studyData }) => ({
+        ...dueCards.map(({ flashcard, ...studyData }: (typeof dueCards)[number]) => ({
           ...sanitizeFlashcardQuestionForResponse(flashcard),
           studyData,
           queueType: 'due' as const,
         })),
-        ...newCards.map((flashcard) => ({
+        ...newCards.map((flashcard: (typeof newCards)[number]) => ({
           ...sanitizeFlashcardQuestionForResponse(flashcard),
           studyData: null,
           queueType: 'new' as const,
@@ -188,7 +188,11 @@ router.get('/:id/flashcards', async (req, res, next) => {
       throw new AppError('Deck not found', 404);
     }
 
-    res.json({ data: deck.flashcards.map((flashcard) => sanitizeFlashcardQuestionForResponse(flashcard)) });
+    res.json({
+      data: deck.flashcards.map((flashcard: (typeof deck.flashcards)[number]) =>
+        sanitizeFlashcardQuestionForResponse(flashcard),
+      ),
+    });
   } catch (error) {
     next(error);
   }
@@ -223,7 +227,7 @@ router.post('/:id/teacher-notes', async (req, res, next) => {
           '',
           'Cards from this material:',
           '',
-          ...deck.flashcards.map((card, i) =>
+          ...deck.flashcards.map((card: (typeof deck.flashcards)[number], i: number) =>
             [
               `Card ${i + 1} [${card.cardType}]`,
               `Q: ${card.question}`,
