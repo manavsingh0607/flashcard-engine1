@@ -1,7 +1,7 @@
 import type { ApiEnvelope } from '@flashcard/types';
 import { useAuthStore } from '../store/use-app-store';
 
-const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? '/api').replace(/\/$/, '');
 
 function looksLikeJwt(token: string) {
   return /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token);

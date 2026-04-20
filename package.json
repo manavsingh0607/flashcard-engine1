@@ -5,7 +5,7 @@
   "packageManager": "npm@10.8.2",
   "description": "Production-grade AI flashcard engine monorepo.",
   "scripts": {
-    "dev": "node scripts/turbo-run.mjs dev",
+    "dev": "npm run db:generate && node scripts/turbo-run.mjs dev",
     "build": "node scripts/turbo-run.mjs build",
     "lint": "node scripts/turbo-run.mjs lint",
     "test": "node scripts/turbo-run.mjs test",
