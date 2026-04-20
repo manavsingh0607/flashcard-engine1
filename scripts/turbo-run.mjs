@@ -2,6 +2,11 @@ import { spawn, spawnSync } from 'node:child_process';
 import process from 'node:process';
 
 const task = process.argv[2];
+const extraArgs = process.argv.slice(3);
+const npmFilterArg = process.env.npm_config_filter;
+if (npmFilterArg && !extraArgs.some((arg) => arg.startsWith('--filter'))) {
+  extraArgs.push(`--filter=${npmFilterArg}`);
+}
 const workspaceOrder = [
   '@flashcard/types',
   '@flashcard/utils',
@@ -12,7 +17,7 @@ const workspaceOrder = [
 ];
 
 if (!task) {
-  console.error('Usage: node scripts/turbo-run.mjs <dev|build|lint|test>');
+  console.error('Usage: node scripts/turbo-run.mjs <dev|build|lint|test> [turbo args...]');
   process.exit(1);
 }
 
@@ -22,7 +27,7 @@ const turboAvailable = spawnSync(command('turbo'), ['--version'], {
 });
 
 if (turboAvailable.status === 0) {
-  const turbo = spawnSync(command('turbo'), [task], {
+  const turbo = spawnSync(command('turbo'), [task, ...extraArgs], {
     stdio: 'inherit',
     shell: true,
   });
@@ -65,7 +70,7 @@ if (task === 'dev') {
 }
 
 for (const workspace of workspaceOrder) {
-  const result = spawnSync(command('npm'), ['--workspace', workspace, 'run', task, '--if-present'], {
+  const result = spawnSync(command('npm'), ['--workspace', workspace, 'run', task, '--if-present', '--', ...extraArgs], {
     stdio: 'inherit',
     shell: true,
   });
