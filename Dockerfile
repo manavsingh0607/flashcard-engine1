@@ -4,6 +4,7 @@ RUN apk add --no-cache openssl
 
 FROM base AS deps
 COPY package.json package-lock.json* turbo.json ./
+COPY scripts/ensure-esbuild-binary.mjs scripts/ensure-esbuild-binary.mjs
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY packages/config/package.json packages/config/package.json
