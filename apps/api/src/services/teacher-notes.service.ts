@@ -13,6 +13,7 @@ const TEACHER_NOTES_MODEL = resolveFreeGeminiModel(
 const GEMINI_RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
 const GEMINI_MAX_ATTEMPTS = 3;
 const GEMINI_RETRY_BASE_MS = 400;
+const GEMINI_TIMEOUT_MS = env.GEMINI_TIMEOUT_MS;
 
 // Strict schema — used to validate Gemini output during generation.
 export const teacherNotesSchema = z.object({
@@ -369,7 +370,11 @@ async function generateContentWithRetry(
 
   for (let attempt = 1; attempt <= GEMINI_MAX_ATTEMPTS; attempt += 1) {
     try {
-      return await gemini!.models.generateContent(request);
+      return await runGeminiRequestWithTimeout(
+        gemini!.models.generateContent(request),
+        GEMINI_TIMEOUT_MS,
+        'teacher notes generation',
+      );
     } catch (error) {
       lastError = error;
       const status = getGeminiStatusCode(error);
@@ -413,6 +418,21 @@ function sleep(ms: number) {
   return new Promise<void>((resolve) => {
     setTimeout(resolve, ms);
   });
+}
+
+function runGeminiRequestWithTimeout<T>(
+  request: Promise<T>,
+  timeoutMs: number,
+  operation: string,
+) {
+  return Promise.race<T>([
+    request,
+    new Promise<T>((_, reject) => {
+      setTimeout(() => {
+        reject(new Error(`Gemini ${operation} timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+    }),
+  ]);
 }
 
 function splitSentences(text: string) {

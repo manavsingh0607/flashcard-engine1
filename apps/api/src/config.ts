@@ -29,6 +29,7 @@ const envSchema = z.object({
   DATABASE_URL: z.string().optional(),
   JWT_SECRET: z.string().min(16).default('development-secret-change-me'),
   GEMINI_API_KEY: z.string().optional(),
+  GEMINI_TIMEOUT_MS: z.coerce.number().positive().default(45000),
   REDIS_URL: z.string().optional(),
   API_PORT: z.coerce.number().default(4000),
   WEB_ORIGIN: z.string().default('http://localhost:3000'),

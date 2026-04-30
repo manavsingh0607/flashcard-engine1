@@ -83,6 +83,7 @@ export default function DashboardPage() {
   const [title, setTitle] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [activeUploadId, setActiveUploadId] = useState<string | null>(null);
+  const uploadSectionRef = useRef<HTMLElement | null>(null);
 
   const {
     data: decks = [],
@@ -189,6 +190,10 @@ export default function DashboardPage() {
     }
   }
 
+  function scrollToUploadSection() {
+    uploadSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   const themeVariables = {
     '--fm-bg': '#FAFAF8',
     '--fm-bg-soft': '#F5F3EF',
@@ -243,7 +248,7 @@ export default function DashboardPage() {
 
       <header className="sticky top-0 z-30 border-b border-[var(--fm-line)] bg-[var(--fm-bg)]/88 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-4 md:px-8">
-          <Link href="/dashboard" className="flex items-center gap-2">
+          <Link href="/" className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-[var(--fm-indigo)]" />
             <span className="font-[var(--font-display)] text-2xl italic">FlashMind</span>
           </Link>
@@ -436,7 +441,11 @@ export default function DashboardPage() {
 
         <div className="grid gap-6 xl:grid-cols-[380px_1fr]">
           <Reveal>
-            <section className="rounded-[30px] border border-[var(--fm-line)] bg-white p-5 shadow-[0_18px_40px_rgba(13,13,13,0.05)] md:p-6">
+            <section
+              id="upload-deck"
+              ref={uploadSectionRef}
+              className="rounded-[30px] border border-[var(--fm-line)] bg-white p-5 shadow-[0_18px_40px_rgba(13,13,13,0.05)] md:p-6"
+            >
               <div className="flex items-center gap-2">
                 <Upload className="h-4 w-4 text-[var(--fm-indigo)]" />
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--fm-muted)]">New Deck</p>
@@ -558,8 +567,21 @@ export default function DashboardPage() {
               ) : filteredDecks.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-[var(--fm-line)] bg-[var(--fm-bg)] px-5 py-8 text-center text-sm text-[var(--fm-muted)]">
                   {decks.length === 0
-                    ? 'No decks yet. Upload your first PDF to create a study library.'
-                    : 'No decks match your search right now.'}
+                    ? (
+                      <div className="grid justify-items-center gap-4">
+                        <p>No decks yet. Upload your first PDF to create a study library.</p>
+                        <button
+                          type="button"
+                          onClick={scrollToUploadSection}
+                          className="inline-flex items-center gap-2 rounded-full bg-[var(--fm-indigo)] px-4 py-2 font-semibold text-white shadow-[0_12px_24px_rgba(91,79,232,0.24)] transition hover:scale-[1.01]"
+                        >
+                          Upload your first PDF
+                          <ArrowRight className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      'No decks match your search right now.'
+                    )}
                 </div>
               ) : (
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

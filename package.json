@@ -9,6 +9,7 @@
     "build": "node scripts/turbo-run.mjs build",
     "lint": "node scripts/turbo-run.mjs lint",
     "test": "node scripts/turbo-run.mjs test",
+    "postinstall": "node scripts/ensure-esbuild-binary.mjs",
     "turbo:dev": "turbo dev",
     "turbo:build": "turbo build",
     "turbo:lint": "turbo lint",

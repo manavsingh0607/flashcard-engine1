@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Instrument_Serif, Inter } from 'next/font/google';
 import Link from 'next/link';
+import { useAuthStore } from '../store/use-app-store';
 
 const instrumentSerif = Instrument_Serif({
   subsets: ['latin'],
@@ -394,8 +395,10 @@ function HowStepVisual({ step }: { step: 1 | 2 | 3 }) {
 }
 
 export default function HomePage() {
+  const token = useAuthStore((state) => state.token);
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isDemoOpen, setIsDemoOpen] = useState(false);
   const [billingMode, setBillingMode] = useState<'monthly' | 'annual'>('monthly');
   const [isInteractiveCardFlipped, setIsInteractiveCardFlipped] = useState(false);
 
@@ -465,6 +468,29 @@ export default function HomePage() {
     '--fm-line': '#E8E3DA',
     '--fm-indigo': '#5B4FE8',
   } as CSSProperties;
+  const uploadCtaHref = token ? '/dashboard#upload-deck' : '/login';
+  const demoVideoEmbedUrl = 'https://drive.google.com/file/d/1Yz4mHntDYkW086e-AOXXEng1yPp1AAyg/preview';
+
+  useEffect(() => {
+    if (!isDemoOpen) {
+      return;
+    }
+
+    const originalOverflow = document.body.style.overflow;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsDemoOpen(false);
+      }
+    };
+
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.body.style.overflow = originalOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isDemoOpen]);
 
   return (
     <div
@@ -575,6 +601,55 @@ export default function HomePage() {
       </motion.header>
 
       <AnimatePresence>
+        {isDemoOpen ? (
+          <>
+            <motion.div
+              className="fixed inset-0 z-[70] bg-[var(--fm-text)]/45 backdrop-blur-md"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsDemoOpen(false)}
+            />
+            <motion.div
+              className="fixed inset-x-4 top-6 z-[80] mx-auto w-full max-w-5xl md:top-10"
+              initial={{ opacity: 0, y: -24, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -16, scale: 0.98 }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <div className="overflow-hidden rounded-[32px] border border-white/55 bg-[linear-gradient(180deg,rgba(255,255,255,0.98),rgba(245,243,239,0.96))] shadow-[0_28px_80px_rgba(13,13,13,0.24)]">
+                <div className="flex items-start justify-between gap-4 border-b border-[var(--fm-line)] px-5 py-5 md:px-7">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--fm-muted)]">
+                      FlashMind Demo
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsDemoOpen(false)}
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--fm-line)] bg-white text-[var(--fm-text)] transition hover:scale-[1.03]"
+                    aria-label="Close demo video"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="px-4 pb-4 pt-4 md:px-6 md:pb-6">
+                  <div className="overflow-hidden rounded-[26px] border border-[var(--fm-line)] bg-[#0F172A] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]">
+                    <div className="aspect-video w-full">
+                      <iframe
+                        src={demoVideoEmbedUrl}
+                        title="FlashMind demo video"
+                        className="h-full w-full"
+                        allow="autoplay; fullscreen"
+                        allowFullScreen
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          </>
+        ) : null}
         {mobileMenuOpen ? (
           <>
             <motion.div
@@ -675,19 +750,20 @@ export default function HomePage() {
                 variants={revealChild}
                 className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row"
               >
+                <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+                  <Link
+                    href={uploadCtaHref}
+                    className="inline-flex items-center gap-2 rounded-full bg-[var(--fm-indigo)] px-7 py-3 text-base font-semibold text-white shadow-[0_14px_26px_rgba(91,79,232,0.35)]"
+                  >
+                    Upload your first PDF
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </motion.div>
                 <motion.button
                   type="button"
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
-                  className="inline-flex items-center gap-2 rounded-full bg-[var(--fm-indigo)] px-7 py-3 text-base font-semibold text-white shadow-[0_14px_26px_rgba(91,79,232,0.35)]"
-                >
-                  Upload your first PDF
-                  <ArrowRight className="h-4 w-4" />
-                </motion.button>
-                <motion.button
-                  type="button"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
+                  onClick={() => setIsDemoOpen(true)}
                   className="inline-flex items-center gap-2 rounded-full border border-[var(--fm-line)] bg-white px-7 py-3 text-base font-semibold text-[var(--fm-text-soft)]"
                 >
                   <Play className="h-4 w-4" />
@@ -1362,14 +1438,14 @@ export default function HomePage() {
               </p>
             </Reveal>
             <Reveal>
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-                className="fm-cta-sheen relative mt-10 inline-flex overflow-hidden rounded-full bg-[var(--fm-indigo)] px-9 py-4 text-base font-semibold text-white shadow-[0_18px_34px_rgba(91,79,232,0.34)]"
-              >
-                Upload your first PDF
-              </motion.button>
+              <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+                <Link
+                  href={uploadCtaHref}
+                  className="fm-cta-sheen relative mt-10 inline-flex overflow-hidden rounded-full bg-[var(--fm-indigo)] px-9 py-4 text-base font-semibold text-white shadow-[0_18px_34px_rgba(91,79,232,0.34)]"
+                >
+                  Upload your first PDF
+                </Link>
+              </motion.div>
             </Reveal>
           </div>
         </section>
