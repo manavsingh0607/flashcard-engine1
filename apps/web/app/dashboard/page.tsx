@@ -12,6 +12,7 @@ import {
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Instrument_Serif, Inter } from 'next/font/google';
+import { useQueryClient } from '@tanstack/react-query';
 import { animate, motion, useInView } from 'framer-motion';
 import {
   ArrowRight,
@@ -72,6 +73,7 @@ const stageLabels: Record<UploadProgressStage, string> = {
 type SortMode = 'recent' | 'reviews' | 'mastery';
 
 export default function DashboardPage() {
+  const queryClient = useQueryClient();
   const router = useRouter();
   const token = useAuthStore((state) => state.token);
   const user = useAuthStore((state) => state.user);
@@ -98,6 +100,22 @@ export default function DashboardPage() {
       router.replace('/login');
     }
   }, [hasHydrated, router, token]);
+
+  useEffect(() => {
+    const stage = progressQuery.data?.stage;
+    if (!stage) {
+      return;
+    }
+
+    if (stage === 'completed') {
+      void queryClient.invalidateQueries({ queryKey: ['decks'] });
+    }
+
+    if (stage === 'completed' || stage === 'failed') {
+      const timeout = window.setTimeout(() => setActiveUploadId(null), 2500);
+      return () => window.clearTimeout(timeout);
+    }
+  }, [progressQuery.data?.stage, queryClient]);
 
   const metrics = useMemo(() => {
     const totalCards = decks.reduce((sum, deck) => sum + (deck.flashcardCount ?? 0), 0);
@@ -173,20 +191,13 @@ export default function DashboardPage() {
     }
 
     setActiveUploadId(uploadId);
-    let uploadSucceeded = false;
 
     try {
       await upload.mutateAsync({ formData, uploadId });
-      uploadSucceeded = true;
-    } catch {
-      // Error state is surfaced by React Query via upload.error.
-    } finally {
-      window.setTimeout(() => setActiveUploadId(null), 2500);
-    }
-
-    if (uploadSucceeded) {
       setTitle('');
       setFile(null);
+    } catch {
+      // Error state is surfaced by React Query via upload.error.
     }
   }
 

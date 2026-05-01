@@ -118,6 +118,10 @@ export type UploadProgress = {
   error?: string;
 };
 
+export type UploadAccepted = {
+  uploadId: string;
+};
+
 export type ApiEnvelope<T> = {
   data: T;
 };

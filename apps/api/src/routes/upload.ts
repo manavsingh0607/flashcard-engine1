@@ -65,6 +65,9 @@ router.post('/', requireAuth, upload.single('file'), async (req, res, next) => {
       throw new AppError('PDF file is required', 400);
     }
 
+    const file = req.file;
+    const deckTitle = req.body.title || file.originalname.replace(/\.pdf$/i, '');
+
     updateUploadProgress(user.id, uploadId, {
       stage: 'queued',
       message: 'Upload received. Preparing ingestion...',
@@ -73,70 +76,19 @@ router.post('/', requireAuth, upload.single('file'), async (req, res, next) => {
 
     queueUploadJob({
       userId: user.id,
-      filename: req.file.originalname,
+      filename: file.originalname,
       queuedAt: new Date().toISOString(),
     });
 
-    updateUploadProgress(user.id, uploadId, {
-      stage: 'parsing_pdf',
-      message: 'Parsing PDF...',
-      progressPercent: 22,
-    });
+    res.status(202).json({ data: { uploadId } });
 
-    const text = await extractPdfText(req.file.buffer);
-    if (!text) {
-      throw new AppError('No readable text found in PDF', 400);
-    }
-
-    updateUploadProgress(user.id, uploadId, {
-      stage: 'planning_concepts',
-      message: 'Preparing teacher notes...',
-      progressPercent: 30,
-    });
-
-    const teacherNotes = await generateTeacherNotes(text);
-
-    const flashcards = await generateFlashcards(text, {
-      teacherNotes,
-      onProgress: (progress) =>
-        updateUploadProgress(user.id, uploadId, progress),
-    });
-    if (flashcards.length === 0) {
-      throw new AppError('AI generation service is temporarily unavailable. Please retry this upload shortly.', 503);
-    }
-
-    updateUploadProgress(user.id, uploadId, {
-      stage: 'finalizing_deck',
-      message: 'Finalizing deck...',
-      progressPercent: 90,
-    });
-
-    const deckInput = {
-      title: req.body.title || req.file.originalname.replace(/\.pdf$/i, ''),
-      description: req.body.description || 'Generated from uploaded PDF',
-      teacherNotes,
-      sourceText: text,
+    void processUpload({
       userId: user.id,
-      flashcards: {
-        create: flashcards.map((card) => ({
-          question: card.front,
-          answer: card.back,
-          cardType: card.cardType,
-          context: card.context,
-          difficulty: difficultyFromCardType(card.cardType),
-        })),
-      },
-    };
-
-    const deck = await createDeckWithSourceFallback(deckInput);
-
-    updateUploadProgress(user.id, uploadId, {
-      stage: 'completed',
-      message: 'Deck ready.',
-      progressPercent: 100,
+      uploadId,
+      file,
+      title: deckTitle,
+      description: req.body.description || 'Generated from uploaded PDF',
     });
-
-    res.status(201).json({ data: deck });
   } catch (error) {
     updateUploadProgress(user.id, uploadId, {
       stage: 'failed',
@@ -219,5 +171,85 @@ async function createDeckWithSourceFallback(
       data: fallbackData,
       include: { flashcards: true },
     });
+  }
+}
+
+async function processUpload({
+  userId,
+  uploadId,
+  file,
+  title,
+  description,
+}: {
+  userId: string;
+  uploadId: string;
+  file: Express.Multer.File;
+  title: string;
+  description: string;
+}) {
+  try {
+    updateUploadProgress(userId, uploadId, {
+      stage: 'parsing_pdf',
+      message: 'Parsing PDF...',
+      progressPercent: 22,
+    });
+
+    const text = await extractPdfText(file.buffer);
+    if (!text) {
+      throw new AppError('No readable text found in PDF', 400);
+    }
+
+    updateUploadProgress(userId, uploadId, {
+      stage: 'planning_concepts',
+      message: 'Preparing teacher notes...',
+      progressPercent: 30,
+    });
+
+    const teacherNotes = await generateTeacherNotes(text);
+
+    const flashcards = await generateFlashcards(text, {
+      teacherNotes,
+      onProgress: (progress) => updateUploadProgress(userId, uploadId, progress),
+    });
+    if (flashcards.length === 0) {
+      throw new AppError('AI generation service is temporarily unavailable. Please retry this upload shortly.', 503);
+    }
+
+    updateUploadProgress(userId, uploadId, {
+      stage: 'finalizing_deck',
+      message: 'Finalizing deck...',
+      progressPercent: 90,
+    });
+
+    await createDeckWithSourceFallback({
+      title,
+      description,
+      teacherNotes,
+      sourceText: text,
+      userId,
+      flashcards: {
+        create: flashcards.map((card) => ({
+          question: card.front,
+          answer: card.back,
+          cardType: card.cardType,
+          context: card.context,
+          difficulty: difficultyFromCardType(card.cardType),
+        })),
+      },
+    });
+
+    updateUploadProgress(userId, uploadId, {
+      stage: 'completed',
+      message: 'Deck ready.',
+      progressPercent: 100,
+    });
+  } catch (error) {
+    updateUploadProgress(userId, uploadId, {
+      stage: 'failed',
+      message: 'Upload failed.',
+      progressPercent: 100,
+      error: error instanceof Error ? error.message : 'Upload failed',
+    });
+    logger.error({ error, uploadId, filename: file.originalname }, 'Background PDF upload processing failed');
   }
 }

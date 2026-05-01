@@ -83,12 +83,14 @@ The web app runs on `http://localhost:3000` and the API runs on `http://localhos
 DATABASE_URL=
 JWT_SECRET=
 GEMINI_API_KEY=
+GEMINI_API_KEYS=
 REDIS_URL=
 API_PORT=
 NEXT_PUBLIC_API_URL=
 ```
 
 `GEMINI_API_KEY` is optional for local smoke testing. Without it, the API uses a deterministic fallback generator so uploads still create starter cards.
+`GEMINI_API_KEYS` is optional and accepts a comma-separated list of Gemini API keys for round-robin request distribution.
 
 ## API
 

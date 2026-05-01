@@ -1,18 +1,17 @@
-import { GoogleGenAI } from '@google/genai';
 import type { TeacherNotes } from '@flashcard/types';
 import { z } from 'zod';
 import { env } from '../config.js';
 import { logger } from '../utils/logger.js';
+import { executeGeminiRequest, getGeminiClientCount, hasGeminiClients } from './gemini-client.service.js';
 import { chunkPdfText } from './pdf.service.js';
 
-const gemini = env.GEMINI_API_KEY ? new GoogleGenAI({ apiKey: env.GEMINI_API_KEY }) : null;
 const TEACHER_NOTES_MODEL = resolveFreeGeminiModel(
   process.env.GEMINI_NOTES_MODEL,
   'gemini-2.5-flash',
 );
 const GEMINI_RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
-const GEMINI_MAX_ATTEMPTS = 3;
-const GEMINI_RETRY_BASE_MS = 400;
+const GEMINI_MAX_ATTEMPTS = env.GEMINI_MAX_ATTEMPTS;
+const GEMINI_RETRY_BASE_MS = env.GEMINI_RETRY_BASE_MS;
 const GEMINI_TIMEOUT_MS = env.GEMINI_TIMEOUT_MS;
 
 // Strict schema — used to validate Gemini output during generation.
@@ -95,7 +94,7 @@ export async function generateTeacherNotes(text: string): Promise<TeacherNotes> 
     return `Chunk ${index + 1}\n${heading}${chunk.text}`;
   }).join('\n\n');
 
-  if (!gemini) {
+  if (!hasGeminiClients()) {
     return buildFallbackTeacherNotes(text);
   }
 
@@ -367,13 +366,14 @@ async function generateContentWithRetry(
   metadata: Record<string, unknown> = {},
 ) {
   let lastError: unknown;
+  const operation = 'teacher notes generation';
 
   for (let attempt = 1; attempt <= GEMINI_MAX_ATTEMPTS; attempt += 1) {
     try {
       return await runGeminiRequestWithTimeout(
-        gemini!.models.generateContent(request),
+        executeGeminiRequestOrThrow(request, operation, attempt, metadata),
         GEMINI_TIMEOUT_MS,
-        'teacher notes generation',
+        operation,
       );
     } catch (error) {
       lastError = error;
@@ -388,6 +388,7 @@ async function generateContentWithRetry(
         {
           ...metadata,
           status,
+          geminiClientCount: getGeminiClientCount(),
           attempt,
           maxAttempts: GEMINI_MAX_ATTEMPTS,
           delayMs,
@@ -418,6 +419,38 @@ function sleep(ms: number) {
   return new Promise<void>((resolve) => {
     setTimeout(resolve, ms);
   });
+}
+
+function executeGeminiRequestOrThrow(
+  request: {
+    model: string;
+    contents: string;
+    config: {
+      responseMimeType: 'application/json';
+      responseJsonSchema: object;
+    };
+  },
+  operation: string,
+  attempt: number,
+  metadata: Record<string, unknown>,
+) {
+  const execution = executeGeminiRequest(request);
+  if (!execution) {
+    throw new Error('Gemini API key is not configured');
+  }
+
+  logger.debug?.(
+    {
+      ...metadata,
+      operation,
+      attempt,
+      geminiClientIndex: execution.clientIndex,
+      geminiClientCount: execution.clientCount,
+    },
+    'Dispatching Gemini request',
+  );
+
+  return execution.request;
 }
 
 function runGeminiRequestWithTimeout<T>(

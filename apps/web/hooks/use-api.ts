@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AuthUser, Deck, Flashcard, ReviewRating, StudyQueueCard, UploadProgress } from '@flashcard/types';
+import type { AuthUser, Deck, Flashcard, ReviewRating, StudyQueueCard, UploadAccepted, UploadProgress } from '@flashcard/types';
 import { ApiClientError, apiFetch } from '../lib/api';
 import { useAuthStore } from '../store/use-app-store';
 
@@ -79,11 +79,11 @@ export function useUploadPdf() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ formData }: { formData: FormData; uploadId: string }) =>
-      apiFetch<Deck>('/upload', {
+      apiFetch<UploadAccepted>('/upload', {
         method: 'POST',
         body: formData,
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['decks'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['upload-progress'] }),
   });
 }
 

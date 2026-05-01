@@ -1,7 +1,7 @@
-import { GoogleGenAI } from '@google/genai';
 import type { FlashcardCardType, GeneratedFlashcard, TeacherNotes } from '@flashcard/types';
 import { env } from '../config.js';
 import { logger } from '../utils/logger.js';
+import { executeGeminiRequest, getGeminiClientCount, hasGeminiClients } from './gemini-client.service.js';
 import { chunkPdfText } from './pdf.service.js';
 import { flashcardJsonSchema, generatedFlashcardDeckSchema } from './flashcard-schema.js';
 import { z } from 'zod';
@@ -181,17 +181,15 @@ type ChunkPayload = ReturnType<typeof chunkPdfTextForFlashcards>[number];
 type CoverageTargets = Record<FlashcardCardType, number> & { totalCards: number };
 
 const MAX_CHUNKS_PER_PDF = 18;
-const CHUNK_CONCURRENCY = 3;
+const CHUNK_CONCURRENCY = env.GEMINI_CHUNK_CONCURRENCY;
 const MAX_FLASHCARDS_PER_CHUNK = 12;
 const FLASHCARD_GENERATION_MODEL = 'gemini-3-flash-preview';
 const FLASHCARD_PLANNING_MODEL = 'gemini-3-flash-preview';
 const MCQ_CONTEXT_TAG = '[MCQ_META:';
 const GEMINI_RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
-const GEMINI_MAX_ATTEMPTS = 3;
-const GEMINI_RETRY_BASE_MS = 400;
+const GEMINI_MAX_ATTEMPTS = env.GEMINI_MAX_ATTEMPTS;
+const GEMINI_RETRY_BASE_MS = env.GEMINI_RETRY_BASE_MS;
 const GEMINI_TIMEOUT_MS = env.GEMINI_TIMEOUT_MS;
-
-const gemini = env.GEMINI_API_KEY ? new GoogleGenAI({ apiKey: env.GEMINI_API_KEY }) : null;
 
 export function chunkPdfTextForFlashcards(text: string) {
   return chunkPdfText(text).slice(0, MAX_CHUNKS_PER_PDF);
@@ -209,8 +207,8 @@ export async function generateFlashcards(
     return [];
   }
 
-  if (!gemini) {
-    logger.warn('Skipping flashcard generation because GEMINI_API_KEY is not configured');
+  if (!hasGeminiClients()) {
+    logger.warn('Skipping flashcard generation because no Gemini API keys are configured');
     return [];
   }
 
@@ -1454,7 +1452,7 @@ async function generateContentWithRetry(
   for (let attempt = 1; attempt <= GEMINI_MAX_ATTEMPTS; attempt += 1) {
     try {
       return await runGeminiRequestWithTimeout(
-        gemini!.models.generateContent(request),
+        executeGeminiRequestOrThrow(request, operation, attempt, metadata),
         GEMINI_TIMEOUT_MS,
         operation,
       );
@@ -1471,6 +1469,7 @@ async function generateContentWithRetry(
         {
           ...metadata,
           status,
+          geminiClientCount: getGeminiClientCount(),
           attempt,
           maxAttempts: GEMINI_MAX_ATTEMPTS,
           delayMs,
@@ -1516,6 +1515,38 @@ function runGeminiRequestWithTimeout<T>(
       }, timeoutMs);
     }),
   ]);
+}
+
+function executeGeminiRequestOrThrow(
+  request: {
+    model: string;
+    contents: string;
+    config: {
+      responseMimeType: 'application/json';
+      responseJsonSchema: object;
+    };
+  },
+  operation: string,
+  attempt: number,
+  metadata: Record<string, unknown>,
+) {
+  const execution = executeGeminiRequest(request);
+  if (!execution) {
+    throw new Error('Gemini API key is not configured');
+  }
+
+  logger.debug?.(
+    {
+      ...metadata,
+      operation,
+      attempt,
+      geminiClientIndex: execution.clientIndex,
+      geminiClientCount: execution.clientCount,
+    },
+    'Dispatching Gemini request',
+  );
+
+  return execution.request;
 }
 
 async function mapWithConcurrency<T, R>(

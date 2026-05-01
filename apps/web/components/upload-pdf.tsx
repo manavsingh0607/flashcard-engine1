@@ -1,16 +1,34 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button, Card, CardContent, CardHeader, CardTitle, Input } from '@flashcard/ui';
 import { useUploadPdf, useUploadProgress } from '../hooks/use-api';
 import { UploadProgressState } from './upload-progress-state';
 
 export function UploadPdf() {
+  const queryClient = useQueryClient();
   const upload = useUploadPdf();
   const [title, setTitle] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [activeUploadId, setActiveUploadId] = useState<string | null>(null);
   const progressQuery = useUploadProgress(activeUploadId ?? undefined, Boolean(activeUploadId));
+
+  useEffect(() => {
+    const stage = progressQuery.data?.stage;
+    if (!stage) {
+      return;
+    }
+
+    if (stage === 'completed') {
+      void queryClient.invalidateQueries({ queryKey: ['decks'] });
+    }
+
+    if (stage === 'completed' || stage === 'failed') {
+      const timeout = window.setTimeout(() => setActiveUploadId(null), 2500);
+      return () => window.clearTimeout(timeout);
+    }
+  }, [progressQuery.data?.stage, queryClient]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -27,20 +45,13 @@ export function UploadPdf() {
     }
 
     setActiveUploadId(uploadId);
-    let uploadSucceeded = false;
 
     try {
       await upload.mutateAsync({ formData, uploadId });
-      uploadSucceeded = true;
-    } catch {
-      // Error state is surfaced by React Query through upload.error.
-    } finally {
-      window.setTimeout(() => setActiveUploadId(null), 2500);
-    }
-
-    if (uploadSucceeded) {
       setTitle('');
       setFile(null);
+    } catch {
+      // Error state is surfaced by React Query through upload.error.
     }
   }
 
